@@ -1,0 +1,62 @@
+# Sync Engine Configuration
+# Copy this to sync_config.yaml and customize for your environment
+
+# Snowflake Configuration
+# These can be overridden with environment variables (SNOWFLAKE_*)
+snowflake:
+  account: "your_account.snowflakecomputing.com"
+  user: "your_username"
+  database: "FIN_TRADE_EXTRACT"
+  schema: "RAW"
+  warehouse: "your_warehouse"
+  role: "your_role"
+  
+  # Authentication - Key Pair (recommended)
+  private_key_path: "snowflake_rsa_key.der.b64"
+  # private_key_passphrase: "your_passphrase"  # Only if key is encrypted
+  
+  # Authentication - Password (fallback)
+  # password: "your_password"  # Better to use SNOWFLAKE_PASSWORD env var
+
+# PostgreSQL Configuration  
+# These can be overridden with environment variables (POSTGRES_*)
+postgres:
+  host: "localhost"
+  port: 5432
+  database: "fin_trade_sync"
+  user: "postgres"
+  # password: "your_password"  # Better to use POSTGRES_PASSWORD env var
+
+# Synchronization Configuration
+sync:
+  # Batch size for data transfer (rows per batch)
+  batch_size: 10000
+  
+  # Retry configuration
+  max_retries: 3
+  retry_delay: 30  # seconds
+  
+  # Parallel processing
+  enable_parallel_sync: true
+  max_parallel_tables: 4
+  
+  # Performance tuning
+  vacuum_after_sync: true
+  
+  # Tables that require full refresh instead of incremental sync
+  full_sync_tables:
+    - "EARNINGS_CALL_TRANSCRIPT_UNSPLIT"  # Has VARIANT columns
+    - "ETF_PROFILE"  # Has ARRAY columns
+  
+  # Tables to exclude from sync
+  exclude_tables:
+    - "TIME_SERIES_STAGING"  # Staging table
+    - "LISTING_STATUS_STAGING"  # Staging table
+
+# Logging Configuration
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "logs/sync_engine.log"
+  max_size_mb: 100
+  backup_count: 5

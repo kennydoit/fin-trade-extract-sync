@@ -1,0 +1,17 @@
+# uv configuration file
+
+# Python version management
+python-preference = "only-managed" 
+python-downloads = "automatic"
+
+# Index configuration
+index-strategy = "first-index"
+
+# Cache settings  
+cache-dir = ".uv-cache"
+
+# Resolution strategy
+resolution = "highest"
+
+# Compilation settings
+compile-bytecode = true
