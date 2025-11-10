@@ -104,43 +104,39 @@ class SnowflakeConnection:
     
     @contextmanager
     def get_connection(self) -> Generator[snowflake.connector.SnowflakeConnection, None, None]:
-        """Get a Snowflake connection context manager."""
+        """Get a Snowflake connection context manager that always suspends the warehouse on exit."""
         conn = None
+        warehouse = None
         try:
             sf_config = self.config.get_snowflake_config()
-            
             # Validate required configuration
             required_fields = ['account', 'user', 'database']
             missing_fields = [field for field in required_fields if not sf_config.get(field)]
             if missing_fields:
                 raise ValueError(f"Missing required Snowflake configuration: {missing_fields}")
-            
             # Check authentication method
             if not sf_config.get('private_key_path') and not sf_config.get('password'):
                 raise ValueError("Either private_key_path or password must be provided for Snowflake authentication")
-            
             logger.info(f"Connecting to Snowflake account: {sf_config['account']}")
-            
             # Connection parameters
             conn_params = {
                 'account': sf_config['account'],
-                'user': sf_config['user'], 
+                'user': sf_config['user'],
                 'database': sf_config['database'],
                 'schema': sf_config['schema'],
                 'warehouse': sf_config.get('warehouse'),
                 'role': sf_config.get('role'),
                 'autocommit': True
             }
-            
+            warehouse = sf_config.get('warehouse')
             # Use key pair authentication if available
             if sf_config.get('private_key_path'):
                 logger.info("Using private key authentication")
                 try:
                     private_key = self._load_private_key(
-                        sf_config['private_key_path'], 
+                        sf_config['private_key_path'],
                         sf_config.get('private_key_passphrase')
                     )
-                    
                     # Convert to DER format for Snowflake connector
                     pkb = private_key.private_bytes(
                         encoding=serialization.Encoding.DER,
@@ -149,7 +145,6 @@ class SnowflakeConnection:
                     )
                     conn_params['private_key'] = pkb
                     logger.info(f"Private key configured for user: {sf_config['user']}")
-                    
                 except Exception as e:
                     logger.error(f"Failed to configure private key: {e}")
                     # Fallback to password if available
@@ -158,21 +153,27 @@ class SnowflakeConnection:
                         conn_params['password'] = sf_config['password']
                     else:
                         raise
-                
             else:
                 # Use password authentication (may require MFA)
                 logger.info("Using password authentication")
                 conn_params['password'] = sf_config['password']
                 logger.warning("Password authentication may require MFA. Consider using key pair authentication.")
-            
             conn = snowflake.connector.connect(**conn_params)
             logger.info("Successfully connected to Snowflake")
             yield conn
-            
         except Exception as e:
             logger.error(f"Failed to connect to Snowflake: {e}")
             raise
         finally:
+            # Always attempt to suspend the warehouse if possible
+            if conn and warehouse:
+                try:
+                    cursor = conn.cursor()
+                    cursor.execute(f"ALTER WAREHOUSE {warehouse} SUSPEND")
+                    logger.info(f"Warehouse {warehouse} suspended.")
+                    cursor.close()
+                except Exception as suspend_err:
+                    logger.warning(f"Could not suspend warehouse {warehouse}: {suspend_err}")
             if conn:
                 conn.close()
                 logger.info("Snowflake connection closed")
